@@ -1,11 +1,11 @@
 #include "platform.hpp"
 #include <stdexcept>
+#include <utility>
 
 // private:
 Platform::Platform() { 
-    if (!glfwInit()){
+    if (!glfwInit())
         throw std::runtime_error("failed to instantiate glfw");
-    }
     window = nullptr; 
 }
 
@@ -14,24 +14,43 @@ Platform* Platform::getInstance(){
     static Platform instance;
     return &instance;
 }
-// keeping deleted methods public 
-// this results in better error handling
-// they are defined in header
+
 Platform::~Platform() {
-    cleanupWindow(); 
+    Cleanup(); 
     glfwTerminate();
 }
 
-bool Platform::initWindow(
+void Platform::keyCallbackDispatch(
+    GLFWwindow* window, 
+    int key, int scancode,
+    int action, int mode
+) {
+    if (action != GLFW_PRESS && action != GLFW_REPEAT) return;
+    auto* self = static_cast<Platform*>(glfwGetWindowUserPointer(window));
+    auto it = self->keyCallbacks.find(key);
+    if (it != self->keyCallbacks.end() && it->second) it->second();
+}
+
+void Platform::scrollCallbackDispatch(GLFWwindow* w, double yoff, double xoff) {
+    auto* self = static_cast<Platform*>(glfwGetWindowUserPointer(w));
+    if (self && self->scroll_cb) self->scroll_cb(yoff, xoff);
+}
+
+void Platform::cursorCallbackDispatch(GLFWwindow* w, double ypos, double xpos) {
+    auto* self = static_cast<Platform*>(glfwGetWindowUserPointer(w));
+    if (self && self->cursor_cb) self->cursor_cb(ypos, xpos);
+}
+
+bool Platform::Init(
     uint32_t        width
     , uint32_t      height 
     , std::string   name 
+    , std::function<void(double, double)> cursorCallback 
+    , std::function<void(double, double)> scrollCallback 
     , GLFWmonitor*  monitor 
     , GLFWwindow*   share 
 ) { 
-    if (this->window) {
-        return EXIT_FAILURE;
-    }
+    if (this->window) { return EXIT_FAILURE; }
     this->windowWidth  = width;
     this->windowHeight = height;
     this->windowName   = name;
@@ -40,10 +59,17 @@ bool Platform::initWindow(
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
     this->window = glfwCreateWindow(width, height, name.c_str(), monitor, share);
+    if (!this->window) { return EXIT_FAILURE; }
 
-    if (!this->window) { 
-        return EXIT_FAILURE;
-    }
+    this->scroll_cb = std::move(scrollCallback); 
+    this->cursor_cb = std::move(cursorCallback); 
+    // setting internal callbacks
+    glfwSetKeyCallback(this->window, keyCallbackDispatch); 
+    glfwSetScrollCallback(this->window, this->scrollCallbackDispatch);
+    glfwSetCursorPosCallback(this->window, this->cursorCallbackDispatch);
+
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+
     return EXIT_SUCCESS;
 }
 
@@ -57,14 +83,14 @@ void Platform::setWindowUserPointer(void* renderer){
 
 // Platform still owns the one GLFW callback slot
 void Platform::setResizeCallback(std::function<void(int, int)> cb) {
-    resize_cb_ = std::move(cb);
+    resize_cb = std::move(cb);
     glfwSetWindowUserPointer(window, this);
     glfwSetFramebufferSizeCallback(window, &Platform::framebufferSizeCallback);
 }
 
 void Platform::framebufferSizeCallback(GLFWwindow* window, int width, int height) {
     auto* platform = static_cast<Platform*>(glfwGetWindowUserPointer(window));
-    if (platform && platform->resize_cb_) platform->resize_cb_(width, height);
+    if (platform && platform->resize_cb) platform->resize_cb(width, height);
 }
 
 std::pair<uint32_t, const char**> Platform::getPlatformExtensions(){
@@ -81,20 +107,15 @@ bool Platform::createWindowSurface(vk::raii::Instance* instance, VkSurfaceKHR* s
     return EXIT_SUCCESS;
 }
 
-bool Platform::shouldClose(){
-    return glfwWindowShouldClose(window);
-}
-
-void Platform::wait(){
-    glfwWaitEvents();
-}
+void Platform::SetKey(int key, std::function<void()> callback){
+    keyCallbacks[key] = std::move(callback);
+} 
 
 void Platform::getFramebufferSize(int* width, int* height){
     glfwGetFramebufferSize(this->window, width, height);
 }
 
-void Platform::cleanupWindow(){
+void Platform::Cleanup(){
     if (this->window) glfwDestroyWindow(this->window);
     this->window = nullptr;
 }
-

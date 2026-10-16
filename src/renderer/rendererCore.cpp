@@ -69,11 +69,11 @@ void Renderer::recreateSwapChain(){
 
     int width = 0, height = 0;
     platform->getFramebufferSize(&width, &height);
-    if ((!width || !height) && !platform->shouldClose()){
+    if ((!width || !height) && !platform->ShouldClose()){
         platform->getFramebufferSize(&width, &height);
-        platform->wait();
+        platform->Wait();
     }  
-    if (platform->shouldClose())
+    if (platform->ShouldClose())
         return;
 
     IdleDevice();

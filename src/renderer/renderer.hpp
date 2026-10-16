@@ -5,6 +5,7 @@
 
 #include <memory>
 
+#include "camera.hpp"
 #include "device.hpp"
 #include "models.hpp"
 #include "pipeline.hpp"
@@ -21,6 +22,7 @@ class Renderer{
     vk::raii::Instance                      instance = nullptr; 
     vk::raii::SurfaceKHR                    surface = nullptr; 
 
+    std::shared_ptr<Camera>                 camera = nullptr;
     std::unique_ptr<VulkanDevice>           vulkanDevice = nullptr;
     std::shared_ptr<Pipeline>               graphicsPipeline = nullptr;
 
@@ -63,7 +65,7 @@ class Renderer{
     vk::raii::DebugUtilsMessengerEXT        debugMessenger = nullptr;
 public:
     
-    Renderer(Platform* platform);
+    Renderer(Platform* platform, std::shared_ptr<Camera> camera);
     void Initialize();
     void Build(const vk::raii::ImageView& texImageView, 
             const vk::raii::Sampler& sampler);
@@ -71,6 +73,11 @@ public:
     void RenderModel(Mesh* mesh);
     void IdleDevice();
     void Cleanup();
+    /*
+     * uses chrono to track exact time and update irrespective of frame rate
+     * TODO: investigate push constants
+     */
+    void updateUniformBuffer(uint32_t currentImage);
     const std::pair< gv::DeviceContext, gv::GraphicsContext > getContext() const { 
         return std::pair{
             gv::DeviceContext{ vulkanDevice->getContext() }
@@ -160,12 +167,6 @@ private:
     void createUniformBuffers();
 
     void createDepthResources();
-
-    /*
-     * uses chrono to track exact time and update irrespective of frame rate
-     * TODO: investigate push constants
-     */
-    void updateUniformBuffer(uint32_t currentImage);
 
     /*
      * transition target images' layouts for each set of incoming data, 

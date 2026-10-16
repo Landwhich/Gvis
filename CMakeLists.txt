@@ -28,15 +28,17 @@ set_target_properties(gvis PROPERTIES
 )
 
 target_include_directories(gvis PRIVATE
+    src/camera
     src/fileio
     src/platform
     src/renderer
-    src/renderer/descriptors
-    src/renderer/device
-    src/renderer/pipeline
-    src/renderer/shaders
-    src/renderer/swapchain
+        src/renderer/descriptors
+        src/renderer/device
+        src/renderer/pipeline
+        src/renderer/shaders
+        # src/renderer/swapchain
     src/resource
+    src/time
     src/vkutil
 )
 

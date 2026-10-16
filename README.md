@@ -3,6 +3,9 @@
 
 Vulkan-based engine project from scratch cause I can. Most of this is based off the vulkan tutorials by khronos cause I actually have no idea what I'm doing. 
 
+Currently supports:
+- Mac 14 with MoltenVK
+
 I'll keep track of a few small ideas / milestones on this project here and the rest on my little project site: [here](https://quartz.frederich.ca/3D-Graphics-Project)
 ![alt text](image.png)
 ### Project looks like this guy ⭣

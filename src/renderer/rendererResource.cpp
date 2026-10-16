@@ -2,6 +2,7 @@
 
 #include "renderer.hpp"
 #include "shaders.hpp"
+#include "gv_time.hpp"
 #include "vulkan_shared.h"
 
 namespace gv = GVIS;
@@ -17,7 +18,7 @@ void Renderer::createUniformBuffers() {
     for (size_t i = 0; i < gv::MAX_FRAMES_IN_FLIGHT; i++) {
         vk::DeviceSize bufferSize = sizeof(UniformBufferObject);
         // we don't use a staging buffer here due to repeated rewrites every frame
-        // no worth the overhead
+        // not worth the overhead
         auto [buffer, bufferMem] = gv::vkutil::CreateBuffer(
             vulkanDevice->getDevice(),
             vulkanDevice->getPhysicalDevice(),
@@ -34,26 +35,17 @@ void Renderer::createUniformBuffers() {
 
 void Renderer::updateUniformBuffer(uint32_t currentImage) {
     // static means it keeps initial start timestamp
-    static auto startTime = std::chrono::high_resolution_clock::now();
-
-    auto currentTime = std::chrono::high_resolution_clock::now();
-    float time       = std::chrono::duration<float, std::chrono::seconds::period>(currentTime - startTime).count();
+    // const float time = Time::DeltaTime();
 
     UniformBufferObject ubo{};
-    ubo.model = rotate(
-        rotate(glm::mat4(1.0f), time * glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f))
-        ,   time * glm::radians(00.0f)
-        ,   glm::vec3(1.0f, 0.0f, 0.0f)
-    );
-    ubo.view = lookAt(glm::vec3(2.0f, 2.0f, 12.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-    ubo.proj = glm::perspective(
-        glm::radians(45.0f), 
-        static_cast<float>(swapChainExtent.width) / static_cast<float>(swapChainExtent.height), 
-        0.1f, 
-        20.0f
-    );
-    ubo.proj[1][1] *= -1;
-
+    // ubo.model = rotate(
+    //     rotate(glm::mat4(1.0f), time * glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f))
+    //     ,   time * glm::radians(00.0f)
+    //     ,   glm::vec3(1.0f, 0.0f, 0.0f)
+    // );
+    ubo.model = glm::mat4(1.0f); 
+    ubo.view = this->camera->getView();
+    ubo.proj = this->camera->getProjection();
     memcpy(uniformBuffersMapped[currentImage], &ubo, sizeof(ubo));
 }
 

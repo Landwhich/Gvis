@@ -4,7 +4,6 @@
 #include <vulkan/vulkan_raii.hpp>
 
 #include "resource_manager.hpp"
-#include "swapchain.hpp"
 #include "vulkan_shared.h"
 
 namespace gv = GVIS;
