@@ -5,7 +5,8 @@
 
 namespace gv = GVIS;
 
-Renderer::Renderer(Platform* platform) : platform(platform){
+Renderer::Renderer(Platform* platform, std::shared_ptr<Camera> camera) 
+    : platform(platform), camera(camera){
 
 }
 
