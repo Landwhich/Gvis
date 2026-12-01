@@ -6,34 +6,58 @@
 #include <vector>
 //remove with debuging
 
-VulkanDevice::VulkanDevice(const vk::raii::Instance& instance, const vk::raii::SurfaceKHR& surface, 
-        const DeviceParams& params) : instance(instance), surface(surface){
-    this->deviceExtensions = params.requiredExts;               
-    this->deviceExtensions.insert(deviceExtensions.end(), params.optionalExts.begin(), params.optionalExts.end());
-
-    this->pickPhysicalDevice();
-    this->createLogicalDevice();
+VulkanDevice::VulkanDevice(
+    GraphicsContext& context
+    , const DeviceParams& params
+) 
+    : context{context}
+    ,   deviceExtensions{params.requiredExts}
+{
+    deviceExtensions.insert(
+            deviceExtensions.end(), params.optionalExts.begin(), params.optionalExts.end());
+    pickPhysicalDevice();
+    createLogicalDevice();
 }
 
 void VulkanDevice::pickPhysicalDevice(){
-    std::vector<vk::raii::PhysicalDevice> physicalDevices = this->instance.enumeratePhysicalDevices();
+    std::vector<vk::raii::PhysicalDevice> physicalDevices = 
+        this->context.instance.enumeratePhysicalDevices();
     const auto& devIter = std::ranges::find_if(
-        physicalDevices, [&](const auto& physicalDevice) {return this->isDeviceSuitable(physicalDevice);});
+        physicalDevices, [&](const auto& physicalDevice) {
+        return this->isDeviceSuitable(physicalDevice);
+    });
 
-    if (devIter == physicalDevices.end()){
+    if (devIter == physicalDevices.end())
         throw std::runtime_error("No suitable Device Found");
-    }
     this->physicalDevice = *devIter;
+} 
+
+std::pair<vk::raii::Buffer, vk::raii::DeviceMemory> VulkanDevice::createBuffer(
+    vk::DeviceSize size,                //buffer size 
+    vk::BufferUsageFlags usage,         //how the buffer will be used 
+    vk::MemoryPropertyFlags properties  
+) const {
+    vk::BufferCreateInfo bufferInfo{
+        .size = size, 
+        .usage = usage, 
+        .sharingMode = vk::SharingMode::eExclusive
+    };
+    vk::raii::Buffer buffer = vk::raii::Buffer(logicalDevice, bufferInfo);
+    // buffer created but needs to be assigned memory
+    vk::MemoryRequirements memRequirements = buffer.getMemoryRequirements();
+    vk::MemoryAllocateInfo allocInfo{
+    .allocationSize = memRequirements.size, 
+    .memoryTypeIndex = findMemoryType(memRequirements.memoryTypeBits, properties)
+    };
+    vk::raii::DeviceMemory bufferMemory = vk::raii::DeviceMemory(logicalDevice, allocInfo);
+    // 0 is the offset within the memory chunk
+    // mem is used only for this call so we don't want to offset it internally
+    buffer.bindMemory(*bufferMemory, 0);
+    return {std::move(buffer), std::move(bufferMemory)};
+    // ^-- return the &&val 
+    // (raii handles cannot be copied)
 }
-
-
-// bool VulkanDevice::createSurface(){
-//     VkSurfaceKHR _surface;
-//     if(this->platform->createWindowSurface(&this->instance, &_surface)) 
-//         return false;
-//     this->surface = vk::raii::SurfaceKHR(this->instance, _surface);
-//     return true;
-// }
+    
 
 void VulkanDevice::createLogicalDevice() {
     //  find the index of the first queue family that supports graphics
@@ -45,7 +69,7 @@ void VulkanDevice::createLogicalDevice() {
     for (uint32_t qfpIndex = 0; qfpIndex < queueFamilyProperties.size(); qfpIndex++) {
         // found a queue family that supports both graphics and present
         if ((queueFamilyProperties[qfpIndex].queueFlags & vk::QueueFlagBits::eGraphics) 
-            && physicalDevice.getSurfaceSupportKHR(qfpIndex, *surface)) 
+            && physicalDevice.getSurfaceSupportKHR(qfpIndex, *context.surface)) 
         {
             queueIndex = qfpIndex;
             break;
@@ -167,9 +191,84 @@ uint32_t VulkanDevice::findMemoryType(uint32_t typeFilter, vk::MemoryPropertyFla
     vk::PhysicalDeviceMemoryProperties memProperties = physicalDevice.getMemoryProperties();
     for (uint32_t i = 0; i < memProperties.memoryTypeCount; i++){
         // make sure index matches filter and req'd properties
-        if ((typeFilter & (1 << i)) && (memProperties.memoryTypes[i].propertyFlags & properties) == properties)
-            return i;
+        if ((typeFilter & (1 << i)) 
+            && (memProperties.memoryTypes[i].propertyFlags & properties) == properties)
+        return i;
     }
     throw std::runtime_error("failed to find suitable memory type!");
 }
+
+
+std::pair<vk::raii::Image, vk::raii::DeviceMemory> VulkanDevice::createImage(
+    uint32_t width, 
+    uint32_t height, 
+    vk::Format format, 
+    vk::ImageTiling tiling, 
+    vk::ImageUsageFlags usage, 
+    vk::MemoryPropertyFlags properties 
+) const {
+    vk::ImageCreateInfo imageInfo{
+        .imageType   = vk::ImageType::e2D,
+        .format      = format,
+        // dictates number of layers, hence depth must be one
+        .extent      = {width, height, 1},
+        .mipLevels   = 1,
+        .arrayLayers = 1,
+        .samples     = vk::SampleCountFlagBits::e1,
+        .tiling      = tiling,
+        .usage       = usage,
+        .sharingMode = vk::SharingMode::eExclusive
+    };
+
+    vk::raii::Image image = vk::raii::Image(logicalDevice, imageInfo);
+
+    vk::MemoryRequirements memRequirements = image.getMemoryRequirements();
+    vk::MemoryAllocateInfo allocInfo{
+        .allocationSize  = memRequirements.size,
+        .memoryTypeIndex = findMemoryType(memRequirements.memoryTypeBits, properties)
+    };
+    vk::raii::DeviceMemory imageMemory = vk::raii::DeviceMemory(logicalDevice, allocInfo);
+    image.bindMemory(imageMemory, 0);
+
+    return {std::move(image), std::move(imageMemory)};
+}
+
+void VulkanDevice::copyBuffer(
+    const vk::raii::CommandPool& commandPool
+    ,   vk::raii::Buffer &srcBuffer
+    ,   vk::raii::Buffer &dstBuffer
+    ,   vk::DeviceSize size
+) const {
+    vk::raii::CommandBuffer commandCopyBuffer = gv::vkutil::BeginSingleTimeCommands(
+        commandPool, logicalDevice);
+    commandCopyBuffer.copyBuffer(*srcBuffer, *dstBuffer, vk::BufferCopy{
+        .srcOffset = 0, 
+        .dstOffset = 0, 
+        .size = size
+    }); 
+    gv::vkutil::EndSingleTimeCommands(std::move(commandCopyBuffer), graphicsQueue);
+}
+
+vk::raii::ImageView VulkanDevice::createImageView(
+    vk::Image const &image, 
+    vk::Format format, 
+    vk::ImageAspectFlags aspectFlags,
+    uint32_t mipLevels
+) const {
+    vk::ImageViewCreateInfo viewInfo{
+        .image            = image,
+        .viewType         = vk::ImageViewType::e2D,
+        .format           = format,
+        .subresourceRange = {
+            .aspectMask = aspectFlags,  
+            .baseMipLevel = 0, 
+            .levelCount = mipLevels, 
+            .baseArrayLayer = 0, 
+            .layerCount = 1
+    }};
+    return vk::raii::ImageView(logicalDevice, viewInfo);
+}
+
+
+
 

@@ -3,6 +3,7 @@
 #include <stdexcept>
 
 #include "camera.hpp"
+#include "context.hpp"
 #include "models.hpp" 
 #include "platform.hpp" 
 #include "renderer.hpp"
@@ -18,27 +19,36 @@ constexpr float aspect = static_cast<float>(WIDTH) / static_cast<float>(HEIGHT);
 
 class GvisApplication {
     Platform* platform = nullptr;
-    std::shared_ptr<Camera> camera = nullptr;
-    std::shared_ptr<Renderer> renderer = nullptr;
+    std::unique_ptr<GraphicsContext> context = nullptr;
+    std::unique_ptr<VulkanDevice> device = nullptr;
+    std::unique_ptr<Camera> camera = nullptr;
+    std::unique_ptr<Renderer> renderer = nullptr;
     std::unique_ptr<ResourceManager> resourceManager = nullptr;
     public:
     GvisApplication(){
 
-        camera = std::make_shared<Camera>(45.0f, aspect, 0.1f, 100.0f);
-
         this->createPlatform();
+    
+        context = std::make_unique<GraphicsContext>(*platform);
+        const DeviceParams config{
+            .requiredExts = gv::REQUIRED_DEVICE_EXT,
+            .optionalExts = {},
+        };
+        device = std::make_unique<VulkanDevice>(*context, config); 
+        camera = std::make_unique<Camera>(45.0f, aspect, 0.1f, 100.0f);
+        renderer = std::make_unique<Renderer>(*device, *context, *camera);
+        processInput();
 
-        renderer = std::make_shared<Renderer>(platform, camera);
         renderer->Initialize();
 
-        resourceManager = std::make_unique<ResourceManager>(renderer->getContext()); 
-        auto pVikingTex = resourceManager->LoadResource<Texture>("viking_tex");  
-        auto pVikingRoom = resourceManager->LoadResource<Mesh>("viking_room", "viking_room.obj");  
+        resourceManager = std::make_unique<ResourceManager>(*device); 
+        //auto pVikingTex = resourceManager->LoadResource<Texture>("viking_tex");  
+        // auto pVikingRoom = resourceManager->LoadResource<Mesh>("viking_room", "viking_room.obj");  
         auto pCow = resourceManager->LoadResource<Mesh>("cow", "cow.obj");  
 
-        renderer->RenderModel(pCow.Get());
+        renderer->Queue(pCow.Get());
         //renderer->RenderModel(pVikingRoom.Get());
-        renderer->Build(pVikingTex->getImageView(), pVikingTex->getSampler());
+        renderer->Render();
 
     }
 
@@ -52,7 +62,6 @@ class GvisApplication {
         const std::string name{"oooOOoo Geeevis"}; 
         if(platform->Init(WIDTH, HEIGHT, name) != EXIT_SUCCESS)
             throw std::runtime_error("failed to create glfw window");
-        processInput();
     }
 
     void processInput() {
@@ -65,9 +74,9 @@ class GvisApplication {
         platform->SetKey(GLFW_KEY_A,            [this]{ camera->keyboardCallback(Camera::Direction::LEFT); });
         platform->SetKey(GLFW_KEY_D,            [this]{ camera->keyboardCallback(Camera::Direction::RIGHT); });
 
-        platform->setScrollCallback([cam = camera](double x, double y) { cam->zoomCallback( y ); });
+        platform->setScrollCallback([&cam = camera](double x, double y) { cam->zoomCallback( y ); });
 
-        platform->setCursorCallback([cam = camera](double x, double y) { cam->cursorCallback({ x, y }); });
+        platform->setCursorCallback([&cam = camera](double x, double y) { cam->cursorCallback({ x, y }); });
     }
         
 

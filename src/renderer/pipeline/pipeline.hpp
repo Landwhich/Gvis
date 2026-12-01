@@ -18,9 +18,7 @@ class Pipeline{
     void DescriptorSetup();
     void Create(vk::SurfaceFormatKHR swapChainSurfaceFormat, vk::Format depthFormat);
     void GenDescriptorSet(
-        const std::vector<vk::raii::Buffer>& uniformBuffers,
-        const vk::raii::ImageView& textureImageView, 
-        const vk::raii::Sampler& textureSampler) const; 
+        const std::vector<vk::raii::Buffer>& uniformBuffers) const; 
 
     const vk::raii::Pipeline& getPipeline() const {return graphicsPipeline;}
     const vk::raii::PipelineLayout& getLayout() const {return pipelineLayout;}

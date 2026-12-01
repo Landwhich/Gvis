@@ -35,9 +35,6 @@ class DescriptorManager{
      * descriptor sets are created after the established layout passed to
      * the pipeline and are needed to bind UBO  
      */
-    void createDescriptorSets(
-        const std::vector<vk::raii::Buffer>& uniformBuffers,
-        const vk::raii::ImageView& textureImageView, 
-        const vk::raii::Sampler& textureSampler);
+    void createDescriptorSets(const std::vector<vk::raii::Buffer>& uniformBuffers);
 };
 
