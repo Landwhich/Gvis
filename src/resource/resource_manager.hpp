@@ -7,7 +7,7 @@
 
 #include <vulkan_shared.h>
 
-namespace gv = GVIS;
+#include "device.hpp"
 
 class Resource{
   protected:
@@ -20,8 +20,8 @@ class Resource{
     const std::string& GetID() const { return this->resourceID; }
     bool IsLoaded() const { return this->loaded; }
     // public universal interface with a virtual backend
-    bool Load(const std::pair<gv::DeviceContext, gv::GraphicsContext>& resourceContext){
-        loaded = doLoad(resourceContext);
+    bool Load(){
+        loaded = doLoad();
         return loaded;
     }
 
@@ -30,8 +30,7 @@ class Resource{
         loaded = false;
     }
   protected:
-    virtual bool doLoad(
-        const std::pair<gv::DeviceContext, gv::GraphicsContext>& resourceContext) = 0;
+    virtual bool doLoad() = 0;
     virtual void doUnload() = 0;
 };
 
@@ -59,11 +58,10 @@ class ResourceManager {
     std::unordered_map<std::type_index, std::unordered_map
         <std::string, std::shared_ptr<Resource>>> resources;
 
-    const std::pair<gv::DeviceContext, gv::GraphicsContext> resourceContext;
+    const VulkanDevice& device;
 
   public:    
-    explicit ResourceManager(std::pair<gv::DeviceContext, gv::GraphicsContext> ctx) 
-       : resourceContext(ctx) {}
+    explicit ResourceManager(const VulkanDevice& device) : device(device) {}; 
     
 template <typename T, typename... Args>
 ResourceHandle<T> LoadResource(const std::string& id, Args&& ...args){ 
@@ -75,11 +73,11 @@ ResourceHandle<T> LoadResource(const std::string& id, Args&& ...args){
         return ResourceHandle<T>(std::static_pointer_cast<T>(it->second));
 
     // The deleter calls Unload() before delete so it still goes through T's vtable.
-    std::shared_ptr<T> resource(new T(id, std::forward<Args>(args)...), [](T *r) {
+    std::shared_ptr<T> resource(new T(id, device, std::forward<Args>(args)...), [](T *r) {
         r->Unload();
         delete r;
     });
-    if (!resource->Load(this->resourceContext))
+    if (!resource->Load())
         throw std::runtime_error("Failed to load resource: " + id);
 
     typeResources[id] = resource;

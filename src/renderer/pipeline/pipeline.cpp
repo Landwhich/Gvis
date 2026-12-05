@@ -21,11 +21,9 @@ void Pipeline::DescriptorSetup() {
     descriptorManager->createDescriptorSetLayout(); 
 }
 
-void Pipeline::GenDescriptorSet(const std::vector<vk::raii::Buffer>& uniformBuffers,
-    const vk::raii::ImageView& textureImageView, const vk::raii::Sampler& textureSampler
-) const {
+void Pipeline::GenDescriptorSet(const std::vector<vk::raii::Buffer>& uniformBuffers) const {
     descriptorManager->createDescriptorPool(); 
-    descriptorManager->createDescriptorSets(uniformBuffers, textureImageView, textureSampler);
+    descriptorManager->createDescriptorSets(uniformBuffers);
 }
 
 void Pipeline::Create(vk::SurfaceFormatKHR swapChainSurfaceFormat, vk::Format depthFormat){
@@ -47,8 +45,8 @@ void Pipeline::Create(vk::SurfaceFormatKHR swapChainSurfaceFormat, vk::Format de
     vk::PipelineShaderStageCreateInfo shaderStages[] = {vertShaderStageInfo, fragShaderStageInfo};
  
     // bindings and attributes useful for custom vector use, like with instancing
-    auto bindingDescription = Vertex::getBindingDescription();
-    auto attributeDescriptions = Vertex::getAttributeDescriptions();
+    auto bindingDescription = Mesh::Vertex::getBindingDescription();
+    auto attributeDescriptions = Mesh::Vertex::getAttributeDescriptions();
 
     vk::PipelineVertexInputStateCreateInfo vertexInputInfo{
         .vertexBindingDescriptionCount   = 1,

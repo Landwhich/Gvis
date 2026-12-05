@@ -23,6 +23,9 @@ find_program(SLANGC slangc HINTS "${VULKAN_SDK}/bin" REQUIRED)
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.cpp")
 add_executable(gvis ${SOURCES})
 
+target_compile_definitions(gvis PRIVATE VULKAN_HPP_NO_CONSTRUCTORS)
+target_compile_features(gvis PRIVATE cxx_std_20)
+
 set_target_properties(gvis PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin"
 )
@@ -32,11 +35,12 @@ target_include_directories(gvis PRIVATE
     src/fileio
     src/platform
     src/renderer
+        src/renderer/context
         src/renderer/descriptors
         src/renderer/device
         src/renderer/pipeline
         src/renderer/shaders
-        # src/renderer/swapchain
+        src/renderer/swapchain
     src/resource
     src/time
     src/vkutil
@@ -89,6 +93,7 @@ add_custom_command(
     VERBATIM
 )
 add_custom_target(shaders DEPENDS "${SHADER_OUT}")
+
 
 
 # should need this

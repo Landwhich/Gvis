@@ -8,12 +8,12 @@ DescriptorManager::DescriptorManager(const vk::raii::Device& device) : device(de
 }
 
 void DescriptorManager::createDescriptorPool() {
-    std::array<vk::DescriptorPoolSize, 2> poolSize{{{
+    std::array<vk::DescriptorPoolSize, 1> poolSize{{{
         .type = vk::DescriptorType::eUniformBuffer, 
         .descriptorCount = gv::MAX_FRAMES_IN_FLIGHT
-    }, {
-        .type = vk::DescriptorType::eCombinedImageSampler, 
-        .descriptorCount = gv::MAX_FRAMES_IN_FLIGHT
+    //}, {
+    //    .type = vk::DescriptorType::eCombinedImageSampler, 
+    //    .descriptorCount = gv::MAX_FRAMES_IN_FLIGHT
     }}};
 
     vk::DescriptorPoolCreateInfo poolInfo{
@@ -25,11 +25,7 @@ void DescriptorManager::createDescriptorPool() {
     descriptorPool = vk::raii::DescriptorPool(this->device, poolInfo);
 }
 
-void DescriptorManager::createDescriptorSets(
-    const std::vector<vk::raii::Buffer>& uniformBuffers,
-    const vk::raii::ImageView& textureImageView, 
-    const vk::raii::Sampler& textureSampler
-) { 
+void DescriptorManager::createDescriptorSets(const std::vector<vk::raii::Buffer>& uniformBuffers) { 
     std::vector<vk::DescriptorSetLayout> layouts(gv::MAX_FRAMES_IN_FLIGHT, 
             *this->descriptorSetLayout);
 
@@ -47,12 +43,12 @@ void DescriptorManager::createDescriptorSets(
             .offset = 0, 
             .range = sizeof(UniformBufferObject) 
         };
-        vk::DescriptorImageInfo imageInfo{
-            .sampler = textureSampler, 
-            .imageView = textureImageView, 
-            .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal
-        };
-        std::array<vk::WriteDescriptorSet, 2> descriptorWrites{{
+        // vk::DescriptorImageInfo imageInfo{
+        //     .sampler = textureSampler, 
+        //     .imageView = textureImageView, 
+        //     .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal
+        // };
+        std::array<vk::WriteDescriptorSet, 1> descriptorWrites{{
         {
             .dstSet          = this->descriptorSets[i],
             .dstBinding      = 0,
@@ -60,13 +56,13 @@ void DescriptorManager::createDescriptorSets(
             .descriptorCount = 1,
             .descriptorType  = vk::DescriptorType::eUniformBuffer,
             .pBufferInfo     = &bufferInfo
-        }, {
-            .dstSet          = this->descriptorSets[i],
-            .dstBinding      = 1,
-            .dstArrayElement = 0,
-            .descriptorCount = 1,
-            .descriptorType  = vk::DescriptorType::eCombinedImageSampler,
-            .pImageInfo      = &imageInfo
+        //}, {
+        //    .dstSet          = this->descriptorSets[i],
+        //    .dstBinding      = 1,
+        //    .dstArrayElement = 0,
+        //    .descriptorCount = 1,
+        //    .descriptorType  = vk::DescriptorType::eCombinedImageSampler,
+        //    .pImageInfo      = &imageInfo
         }}};
 
         this->device.updateDescriptorSets(descriptorWrites, {}); 
@@ -74,17 +70,17 @@ void DescriptorManager::createDescriptorSets(
 }
 
 void DescriptorManager::createDescriptorSetLayout() { 
-    std::array<vk::DescriptorSetLayoutBinding, 2> bindings{{{
+    std::array<vk::DescriptorSetLayoutBinding, 1> bindings{{{
         .binding = 0, 
         .descriptorType = vk::DescriptorType::eUniformBuffer, 
         .descriptorCount = 1, 
         .stageFlags = vk::ShaderStageFlagBits::eVertex
-    } ,{
-        .binding = 1, 
-        .descriptorType = vk::DescriptorType::eCombinedImageSampler, 
-        .descriptorCount = 1, 
-        // stage flag for tex could also be in vert shader (heightmaps)
-        .stageFlags = vk::ShaderStageFlagBits::eFragment
+    //} ,{
+    //    .binding = 1, 
+    //    .descriptorType = vk::DescriptorType::eCombinedImageSampler, 
+    //    .descriptorCount = 1, 
+    //    // stage flag for tex could also be in vert shader (heightmaps)
+    //    .stageFlags = vk::ShaderStageFlagBits::eFragment
     }}};
 
     vk::DescriptorSetLayoutCreateInfo layoutInfo{

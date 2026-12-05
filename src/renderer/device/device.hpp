@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "context.hpp"
 #include <vulkan_shared.h>
 
 namespace gv = GVIS;
@@ -13,7 +14,6 @@ namespace gv = GVIS;
 struct DeviceParams{
     std::vector<const char*> requiredExts;             
     std::vector<const char*> optionalExts;
-
 };
 
 // TODO: implement a queue structure for differing queue types 
@@ -23,8 +23,10 @@ struct DeviceParams{
 
 class VulkanDevice{
   public:
-    VulkanDevice(const vk::raii::Instance& instance, 
-            const vk::raii::SurfaceKHR& surface, const DeviceParams& params);
+    VulkanDevice(
+        GraphicsContext& context
+        , const DeviceParams& params
+    ); 
     // destructor done via raii
     ~VulkanDevice() = default; 
 
@@ -39,26 +41,23 @@ class VulkanDevice{
     const vk::raii::Device& getDevice() const {return logicalDevice;}
     const vk::raii::PhysicalDevice& getPhysicalDevice() const {
         return physicalDevice;}
-    const gv::DeviceContext getContext() const { return gv::DeviceContext{
-            .device         = logicalDevice 
-        ,   .physicalDevice = physicalDevice
-        ,   .queue          = graphicsQueue
-    }; }
 
   private:
     //vulkan params
-    const vk::raii::Instance&         instance;
-    const vk::raii::SurfaceKHR&       surface;
+    GraphicsContext&            context;
 
     // vulkan devices
     vk::raii::PhysicalDevice    physicalDevice = nullptr;
     vk::raii::Device            logicalDevice = nullptr;
     // assorted queues
     vk::raii::Queue             graphicsQueue = nullptr;
+    //
 
     // queue index needed for selection during command pool creation
     uint32_t queueIndex = ~0;
 
+    // for multi device instances, we want the option to 
+    // use differing layers and extensions
     std::vector<const char*>     deviceExtensions;
 
     /*
@@ -70,7 +69,9 @@ class VulkanDevice{
      */
     void pickPhysicalDevice();
     bool isDeviceSuitable(vk::raii::PhysicalDevice const& physicalDevice);
+    uint32_t findMemoryType(uint32_t typeFilter, vk::MemoryPropertyFlags properties);
 
+    class Renderer;
     /*
      * Create real vulkan device a logical interface to the physical device:
      * - check for swapchain support
@@ -80,4 +81,35 @@ class VulkanDevice{
      * - finally create device and queue 
      */
     void createLogicalDevice();
+
+  public:
+    //utility functions for common operations using the device
+    std::pair<vk::raii::Buffer, vk::raii::DeviceMemory> createBuffer(
+        vk::DeviceSize size,                //buffer size 
+        vk::BufferUsageFlags usage,         //how the buffer will be used 
+        vk::MemoryPropertyFlags properties  
+    ) const;
+
+    void copyBuffer(
+        const vk::raii::CommandPool& commandPool
+        ,   vk::raii::Buffer &srcBuffer
+        ,   vk::raii::Buffer &dstBuffer
+        ,   vk::DeviceSize size
+    ) const;
+
+    std::pair<vk::raii::Image, vk::raii::DeviceMemory> createImage(
+        uint32_t width, 
+        uint32_t height, 
+        vk::Format format, 
+        vk::ImageTiling tiling, 
+        vk::ImageUsageFlags usage, 
+        vk::MemoryPropertyFlags properties 
+    ) const;
+
+    vk::raii::ImageView createImageView (
+        vk::Image const &image, 
+        vk::Format format, 
+        vk::ImageAspectFlags aspectFlags, 
+        uint32_t mipLevels
+    ) const ;
 };
