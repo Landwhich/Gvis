@@ -157,7 +157,7 @@ void Renderer::recordCommandBuffer(uint32_t imageIndex){
     commandBuffers[frameIndex].bindDescriptorSets(
             vk::PipelineBindPoint::eGraphics, graphicsPipeline->getLayout(), 0, 
             *graphicsPipeline->getDescriptorSets()[frameIndex], nullptr );
-    for (const auto& mesh : meshes){ mesh->bind(commandBuffer); }
+    for (const auto& mesh : meshes){ mesh->draw(commandBuffer); }
     commandBuffer.endRendering();
 
     // After rendering, transition the swapchain image to vk::ImageLayout::ePresentSrcKHR

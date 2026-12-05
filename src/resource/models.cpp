@@ -94,7 +94,7 @@ void Mesh::createVertexBuffers(const vk::raii::CommandPool& commandPool) {
 
     auto [stagingBuffer, stagingBufferMemory] = device.createBuffer(
         bufferSize
-        ,   vk::BufferUsageFlagBits::eVertexBuffer
+        ,   vk::BufferUsageFlagBits::eTransferSrc
         ,   vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent
     );
 

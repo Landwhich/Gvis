@@ -18,6 +18,9 @@ GraphicsContext::GraphicsContext(Platform& platform)
 }
 
 void GraphicsContext::createVulkanInstance(){
+
+    //const bool usePortability{std::getenv("GVIS_PORTABILITY") != nullptr};
+
     constexpr vk::ApplicationInfo appInfo {
         .pApplicationName       = "GVIS_ENGINE"
         , .applicationVersion   = VK_MAKE_VERSION( 1, 0, 0)
@@ -38,7 +41,7 @@ void GraphicsContext::createVulkanInstance(){
             return std::ranges::none_of(
             layerProperties,
             [requiredLayer](auto const& layerProperty) {
-                return strcmp(layerProperty.layerName, requiredLayer);  
+                return strcmp(layerProperty.layerName, requiredLayer) == 0;  
             }
         );}
     );   
@@ -60,29 +63,35 @@ void GraphicsContext::createVulkanInstance(){
     if (unsupportedPropertyIt != requiredExtensions.end())
         throw std::runtime_error("Required extension not supported: " + std::string(*unsupportedPropertyIt));
 
+    auto makeInstance = [&](bool portability) {
+        auto exts = requiredExtensions;               // GLFW list, portability already filtered out
+        vk::InstanceCreateFlags flags{};
+        if (portability) {
 #ifdef __APPLE__
-    this->requiredExtensions.push_back(vk::KHRPortabilityEnumerationExtensionName);
+            exts.push_back(vk::KHRGetPhysicalDeviceProperties2ExtensionName);
+            exts.push_back(vk::KHRPortabilityEnumerationExtensionName);
+            flags |= vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR;
 #endif
-
-    vk::InstanceCreateInfo createInfo{ 
-        .pApplicationInfo           = &appInfo   
-#ifdef __APPLE__
-        , .flags                    = vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR
-#else
-        , .flags                    = vk::InstanceCreateFlags{}
-#endif
-        , .enabledLayerCount        = static_cast<uint32_t>(requiredLayers.size())
-        , .ppEnabledLayerNames      = requiredLayers.data()
-        , .enabledExtensionCount    = static_cast<uint32_t>(requiredExtensions.size()) 
-        , .ppEnabledExtensionNames  = requiredExtensions.data() 
+        }
+        std::cout << "instance flags: " << vk::to_string(flags) << "\n";
+        for (auto* e : exts) std::cout << "instance ext: " << e << "\n";
+        vk::InstanceCreateInfo ci{
+            .pApplicationInfo = &appInfo, .flags = flags,
+            .enabledLayerCount = (uint32_t)requiredLayers.size(),
+            .ppEnabledLayerNames = requiredLayers.data(),
+            .enabledExtensionCount = (uint32_t)exts.size(),
+            .ppEnabledExtensionNames = exts.data() };
+        return vk::raii::Instance(context, ci);
     };
 
-    instance = vk::raii::Instance(context, createInfo);
+    try        { instance = makeInstance(false); }
+    catch (const vk::IncompatibleDriverError&) { instance = makeInstance(true); } 
 }
 
 void GraphicsContext::getRequiredInstanceExtensions(){
     // fetching glfw exts
     auto [platformExtensionCount, platformExtensions] = platform.getPlatformExtensions();
+
     this->requiredExtensions.assign(platformExtensions, platformExtensions + platformExtensionCount);
     // fetching validation layer exts
     if (gv::VALIDATION_LAYERS_ENABLED)
