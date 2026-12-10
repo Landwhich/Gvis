@@ -35,12 +35,7 @@ target_include_directories(gvis PRIVATE
     src/fileio
     src/platform
     src/renderer
-        src/renderer/context
-        src/renderer/descriptors
         src/renderer/device
-        src/renderer/pipeline
-        src/renderer/shaders
-        src/renderer/swapchain
     src/resource
     src/time
     src/vkutil

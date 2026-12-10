@@ -7,6 +7,7 @@
 
 #include "camera.hpp"
 #include "device.hpp"
+#include "descriptor_manager.hpp"
 #include "models.hpp"
 #include "pipeline.hpp"
 #include "context.hpp"
@@ -20,11 +21,8 @@ class Renderer{
     const Camera&                           camera;
 
     std::unique_ptr<Swapchain>              swapchain = nullptr;
-    std::shared_ptr<Pipeline>               graphicsPipeline = nullptr;
+    std::unique_ptr<Pipeline>               graphicsPipeline = nullptr;
 
-    std::vector<vk::raii::Semaphore>        presentCompleteSemaphores; 
-    std::vector<vk::raii::Semaphore>        renderFinishedSemaphores; 
-    std::vector<vk::raii::Fence>            inFlightFences; 
     //renderer/rendererResource.cpp
     // * * * * * * * *
     vk::raii::CommandPool                   commandPool = nullptr;
@@ -38,23 +36,42 @@ class Renderer{
     std::vector<vk::raii::DeviceMemory>     uniformBuffersMemory;
     std::vector<void *>                     uniformBuffersMapped;
     uint32_t                                frameIndex = 0;
+    uint32_t                                imageIndex = 0;
 
-    std::vector<Mesh*>                meshes{};
-    // NOTE: research decl order in class affecting delete order
+    std::vector<Mesh*>                      meshes{};
+
+    std::unique_ptr<DescriptorManager>      descriptorManager = nullptr;
 public:
-    
     Renderer(const VulkanDevice& device, GraphicsContext& context, const Camera& camera);
-    void Initialize();
-    void Queue(Mesh* mesh);
-    void Render();
-    void DrawFrame(); 
-    void IdleDevice();
-    void Cleanup();
+
+    Renderer(const Renderer&) = delete;
+    Renderer& operator=(Renderer&) = delete;
+    Renderer(const Renderer&&) = delete;
+    Renderer& operator=(Renderer&&) = delete;
+
+    ~Renderer() = default;
     /*
-     * uses chrono to track exact time and update irrespective of frame rate
-     * TODO: investigate push constants
+     * transition target images' layouts for each set of incoming data, 
+     * then assemble attachments and their details to be sent to render info   
+     * then bind the pipeline to send attachment info
+     *
+     * finally reset the target image to empty and release command buffer to
+     * be redrawn to
      */
-    void updateUniformBuffer(uint32_t currentImage);
+    vk::raii::CommandBuffer* beginFrame();
+    void endFrame();
+    void beginSwapchainRenderPass(const vk::raii::CommandBuffer& commandBuffer);
+    void endSwapchainRenderPass(const vk::raii::CommandBuffer& commandBuffer);
+    
+    void init();
+    void queueModel(Mesh* mesh);
+    void update();
+    void cleanup();
+
+    // * * * * * * 
+    // pipeline layout generation
+    void createPipeline(const PipelineType type);
+
 private:
     // * * * * * * * * * * * * 
     //
@@ -67,6 +84,8 @@ private:
     void createCommandPool();
 
     void createCommandBuffers();
+    
+    vk::raii::CommandBuffer& currentCmdBuffer() { return commandBuffers[frameIndex]; } 
 
     /*
      * create a staging buffer to copy vertex data over and then copy
@@ -74,19 +93,19 @@ private:
      */
     void createUniformBuffers();
 
+    /*
+     * uses chrono to track exact time and update irrespective of frame rate
+     * TODO: investigate push constants
+     */
+    void updateUniformBuffer(uint32_t currentImage);
+
     void createDepthResources();
 
-    /*
-     * transition target images' layouts for each set of incoming data, 
-     * then assemble attachments and their details to be sent to render info   
-     * then bind the pipeline to send attachment info
-     *
-     * finally reset the target image to empty and release command buffer to
-     * be redrawn to
-     */
-    void recordCommandBuffer(uint32_t imageIndex);
+    void descriptorSetup();
+    void genDescriptorSet(const std::vector<vk::raii::Buffer>& uniformBuffers) const; 
+    const std::vector<vk::raii::DescriptorSet>& getDescriptorSets() const {
+        return descriptorManager->getSets();}
 
-    void createSyncObjects();
 
     // texture loading
     // * * * * * * * * * * * * 

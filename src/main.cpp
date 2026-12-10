@@ -37,18 +37,19 @@ class GvisApplication {
         device = std::make_unique<VulkanDevice>(*context, config); 
         camera = std::make_unique<Camera>(45.0f, aspect, 0.1f, 100.0f);
         renderer = std::make_unique<Renderer>(*device, *context, *camera);
-        processInput();
-
-        renderer->Initialize();
+        setupInput();
 
         resourceManager = std::make_unique<ResourceManager>(*device); 
+
+        renderer->init();
+        renderer->createPipeline(PipelineType::DefaultFill);
+
         //auto pVikingTex = resourceManager->LoadResource<Texture>("viking_tex");  
         // auto pVikingRoom = resourceManager->LoadResource<Mesh>("viking_room", "viking_room.obj");  
         auto pCow = resourceManager->LoadResource<Mesh>("cow", "cow.obj");  
 
-        renderer->Queue(pCow.Get());
-        //renderer->RenderModel(pVikingRoom.Get());
-        renderer->Render();
+        renderer->queueModel(pCow.Get());
+        renderer->update();
 
     }
 
@@ -60,19 +61,19 @@ class GvisApplication {
     void createPlatform(){
         platform = Platform::getInstance();
         const std::string name{"oooOOoo Geeevis"}; 
-        if(platform->Init(WIDTH, HEIGHT, name) != EXIT_SUCCESS)
+        if(platform->init(WIDTH, HEIGHT, name) != EXIT_SUCCESS)
             throw std::runtime_error("failed to create glfw window");
     }
 
-    void processInput() {
-        platform->SetKey(GLFW_KEY_L,            [this]{ platform->Close(); });
-        platform->SetKey(GLFW_KEY_W,            [this]{ camera->keyboardCallback(Camera::Direction::FORWARD); });
-        platform->SetKey(GLFW_KEY_S,            [this]{ camera->keyboardCallback(Camera::Direction::BACKWARD); });
-        platform->SetKey(GLFW_KEY_SPACE,        [this]{ camera->keyboardCallback(Camera::Direction::UP); });
-        platform->SetKey(GLFW_KEY_E,            [this]{ camera->keyboardCallback(Camera::Direction::UP); });
-        platform->SetKey(GLFW_KEY_Q,            [this]{ camera->keyboardCallback(Camera::Direction::DOWN); });
-        platform->SetKey(GLFW_KEY_A,            [this]{ camera->keyboardCallback(Camera::Direction::LEFT); });
-        platform->SetKey(GLFW_KEY_D,            [this]{ camera->keyboardCallback(Camera::Direction::RIGHT); });
+    void setupInput() {
+        platform->setKey(GLFW_KEY_L,            [this]{ platform->close(); });
+        platform->setKey(GLFW_KEY_W,            [this]{ camera->keyboardCallback(Camera::Direction::FORWARD); });
+        platform->setKey(GLFW_KEY_S,            [this]{ camera->keyboardCallback(Camera::Direction::BACKWARD); });
+        platform->setKey(GLFW_KEY_SPACE,        [this]{ camera->keyboardCallback(Camera::Direction::UP); });
+        platform->setKey(GLFW_KEY_E,            [this]{ camera->keyboardCallback(Camera::Direction::UP); });
+        platform->setKey(GLFW_KEY_Q,            [this]{ camera->keyboardCallback(Camera::Direction::DOWN); });
+        platform->setKey(GLFW_KEY_A,            [this]{ camera->keyboardCallback(Camera::Direction::LEFT); });
+        platform->setKey(GLFW_KEY_D,            [this]{ camera->keyboardCallback(Camera::Direction::RIGHT); });
 
         platform->setScrollCallback([&cam = camera](double x, double y) { cam->zoomCallback( y ); });
 
@@ -83,16 +84,21 @@ class GvisApplication {
 private:
     void mainLoop(){
     
-        while (!platform->ShouldClose()) {
-            platform->Poll();
-            renderer->DrawFrame();
+        while (!platform->shouldClose()) {
+            platform->poll();
+            if (auto buffer = renderer->beginFrame()){
+                renderer->beginSwapchainRenderPass(*buffer);
+                renderer->endSwapchainRenderPass(*buffer);
+
+                renderer->endFrame();
+                device->idle();
+            }
         }
-        renderer->IdleDevice();
     }
 
     void cleanup(){
-        platform->Cleanup();
-        renderer->Cleanup();
+        platform->cleanup();
+        renderer->cleanup();
     }
 };
 

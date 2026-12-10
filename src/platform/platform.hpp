@@ -30,7 +30,7 @@ public:
     ~Platform();
 
     static Platform* getInstance();
-    bool Init(
+    bool init(
         uint32_t                width
         , uint32_t              height 
         , std::string           name 
@@ -39,13 +39,13 @@ public:
         , GLFWmonitor*          monitor = nullptr 
         , GLFWwindow*           share   = nullptr 
     );
-    void SetKey(int key, std::function<void()> callback);
-    void Cleanup();
+    void setKey(int key, std::function<void()> callback);
+    void cleanup();
 
-    void Close() { glfwSetWindowShouldClose(window, GLFW_TRUE); }
-    bool ShouldClose() { return glfwWindowShouldClose(window); }
-    void Wait() { glfwWaitEvents(); }
-    void Poll() { glfwPollEvents(); }
+    void close() { glfwSetWindowShouldClose(window, GLFW_TRUE); }
+    bool shouldClose() { return glfwWindowShouldClose(window); }
+    void wait() { glfwWaitEvents(); }
+    void poll() { glfwPollEvents(); }
     void setScrollCallback(std::function<void(double, double)> cb) {
         this->scroll_cb = (std::move(cb)); }
     void setCursorCallback(std::function<void(double, double)> cb) {

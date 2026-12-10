@@ -16,94 +16,48 @@ Renderer::Renderer(
     swapchain = std::make_unique<Swapchain>(device, context);    
 }
 
-void Renderer::Initialize(){
+vk::raii::CommandBuffer* Renderer::beginFrame(){
+    auto [result, newImageIndex] = swapchain->acquireNextImage(frameIndex);
 
-    std::cout << " - Creating Pipeline...\n";
-    graphicsPipeline = std::make_shared<Pipeline>(device.getDevice());
-    graphicsPipeline->DescriptorSetup();
-    graphicsPipeline->Create(swapchain->surfaceFormat, findDepthFormat());
-    
-    std::cout << " - Creating Command Pool...\n";
-    this->createCommandPool();
-}
-
-void Renderer::Render(){
-    std::cout << " - Creating Resources...\n";
-    this->createDepthResources();
-    // this->createTextureImage();
-    // this->createTextureImageView();
-    // this->createTextureSampler();
-
-    this->createUniformBuffers();
-    std::cout << " - Creating Pipeline Descriptors...\n";
-    graphicsPipeline->GenDescriptorSet(uniformBuffers);
-    this->createCommandBuffers();
-    this->createSyncObjects();
-}
-
-void Renderer::Queue(Mesh* mesh){
-    mesh->createBuffers(commandPool);
-    meshes.push_back(mesh);
-}
-
-// void Renderer::RenderModel(GVIS::Mesh* mesh){
-//     for (const auto& v : mesh->vertices)
-//         this->vertices.push_back(v);
-//     for (const auto& i : mesh->indices)
-//         this->indices.push_back(i);
-// }
-
-void Renderer::IdleDevice(){
-    device.idle();
-}
-
-void Renderer::Cleanup(){
-    swapchain->cleanupSwapChain();
-}
-
-void Renderer::DrawFrame(){
-    auto fenceResult = device.getDevice().waitForFences(*this->inFlightFences[frameIndex], vk::True, UINT64_MAX);
-    if (fenceResult != vk::Result::eSuccess)
-        throw std::runtime_error("failed to wait for fence!");
-
-    auto [result, imageIndex] = swapchain->swapChain.acquireNextImage(
-        UINT64_MAX, *this->presentCompleteSemaphores[frameIndex], nullptr
-    );
+    imageIndex = newImageIndex;
 
     if (result == vk::Result::eErrorOutOfDateKHR) {
-        swapchain->recreateSwapChain();
+        swapchain->recreate();
         createDepthResources();
-        return;
+        return nullptr;
     }
+
     if (result != vk::Result::eSuccess && result != vk::Result::eSuboptimalKHR) {
-        assert(result == vk::Result::eTimeout || result == vk::Result::eNotReady);
-        throw std::runtime_error("failed to acquire swap chain image!");
+        assert(result == vk::Result::eTimeout || result == vk::Result::eNotReady 
+                && "beginFrame: bad result" );
     }
 
-    // avoid stalls from early returns above ^
-    // Only reset the fence if we are submitting work
-    device.getDevice().resetFences(*this->inFlightFences[frameIndex]);
+    swapchain->resetFences(frameIndex); 
 
-    commandBuffers[frameIndex].reset();
-    recordCommandBuffer(imageIndex);
+    auto &commandBuffer = commandBuffers[frameIndex];
+    // the vk::CommandBufferBeginInfo struct will be left blank until needed
+    commandBuffer.begin({});
+    return &commandBuffer;
+}
 
+void Renderer::endFrame(){
     updateUniformBuffer(frameIndex);
 
     vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eColorAttachmentOutput);
     const vk::SubmitInfo submitInfo{
         .waitSemaphoreCount   = 1,
-        .pWaitSemaphores      = &*presentCompleteSemaphores[frameIndex],
+        .pWaitSemaphores      = &*swapchain->presentCompleteSemaphores[frameIndex],
         .pWaitDstStageMask    = &waitDestinationStageMask,
         .commandBufferCount   = 1,
         .pCommandBuffers      = &*commandBuffers[frameIndex],
         .signalSemaphoreCount = 1,
-        .pSignalSemaphores    = &*renderFinishedSemaphores[imageIndex]
+        .pSignalSemaphores    = &*swapchain->renderFinishedSemaphores[imageIndex]
     };
-    device.getQueue().submit(submitInfo, *inFlightFences[frameIndex]);
+    device.getQueue().submit(submitInfo, *swapchain->inFlightFences[frameIndex]);
 
     const vk::PresentInfoKHR presentInfo{
         .waitSemaphoreCount = 1,
-        .pWaitSemaphores    = &*renderFinishedSemaphores[imageIndex],
+        .pWaitSemaphores    = &*swapchain->renderFinishedSemaphores[imageIndex],
         .swapchainCount     = 1,
         .pSwapchains        = &*swapchain->swapChain,
         .pImageIndices      = &imageIndex
@@ -116,7 +70,7 @@ void Renderer::DrawFrame(){
         || context.resized
     ) {
         context.resized = false;
-        swapchain->recreateSwapChain();
+        swapchain->recreate();
     } else {
     // There are no other success codes than eSuccess; on any error code, presentKHR already threw an exception.
         assert(presentResult == vk::Result::eSuccess);
@@ -124,6 +78,142 @@ void Renderer::DrawFrame(){
 
     frameIndex = (frameIndex + 1) % gv::MAX_FRAMES_IN_FLIGHT;
 }
+
+void Renderer::beginSwapchainRenderPass(const vk::raii::CommandBuffer& commandBuffer){
+    // Before starting rendering, transition the swapchain image to vk::ImageLayout::eColorAttachmentOptimal
+    // transitioning the image is required to make sure it's laid out properly for differing draw ops
+    transition_image_layout(
+        swapchain->images[imageIndex],
+        vk::ImageLayout::eUndefined,
+        vk::ImageLayout::eColorAttachmentOptimal,               // layout format
+        // srcAccessMask (no need to wait for previous operations)
+        {},                                                                
+        vk::AccessFlagBits2::eColorAttachmentWrite,             // dstAccessMask
+        vk::PipelineStageFlagBits2::eColorAttachmentOutput,     // srcStage
+        vk::PipelineStageFlagBits2::eColorAttachmentOutput,     // dstStage
+        vk::ImageAspectFlagBits::eColor
+    );
+    transition_image_layout(
+        *depthImage,
+        vk::ImageLayout::eUndefined,
+        vk::ImageLayout::eDepthAttachmentOptimal,
+        vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+        vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+        vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
+        vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
+        vk::ImageAspectFlagBits::eDepth
+    );
+
+    // default values for depth and colour
+    vk::ClearValue clearColor{};
+    clearColor.color = vk::ClearColorValue(std::array<float, 4>{{0.1f, 0.0f, 0.0f, 1.0f}});
+    vk::ClearValue clearDepth{};
+    clearDepth.depthStencil = vk::ClearDepthStencilValue(1.0f, 0);
+
+    vk::RenderingAttachmentInfo attachmentInfo = {
+        .imageView   = swapchain->imageViews[imageIndex],
+        .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+        .loadOp      = vk::AttachmentLoadOp::eClear,
+        .storeOp     = vk::AttachmentStoreOp::eStore,
+        .clearValue  = clearColor
+    };
+    vk::RenderingAttachmentInfo depthAttachmentInfo = {
+        .imageView   = depthImageView,
+        .imageLayout = vk::ImageLayout::eDepthAttachmentOptimal,
+        .loadOp      = vk::AttachmentLoadOp::eClear,
+        .storeOp     = vk::AttachmentStoreOp::eDontCare,
+        .clearValue  = clearDepth
+    };
+
+    vk::RenderingInfo renderingInfo = {
+        .renderArea           = {.offset = {0, 0}, .extent = swapchain->extent},
+        .layerCount           = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments    = &attachmentInfo,
+        .pDepthAttachment     = &depthAttachmentInfo
+    };
+    commandBuffer.beginRendering(renderingInfo);
+
+    commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, *graphicsPipeline->pipeline());
+    commandBuffer.setViewport(0, vk::Viewport{
+    0.0f, 0.0,  
+    static_cast<float>(swapchain->extent.width), 
+    static_cast<float>(swapchain->extent.height), 
+    // height * -1 to compensate for y flip
+    // -static_cast<float>(swapChainExtent.height), 
+    0.0f, 1.0f
+    });
+    commandBuffer.setScissor(0, vk::Rect2D{vk::Offset2D{0, 0}, swapchain->extent});
+}
+
+void Renderer::endSwapchainRenderPass(const vk::raii::CommandBuffer& commandBuffer){
+    for (const auto& mesh : meshes) mesh->bind(commandBuffer); 
+    commandBuffers[frameIndex].bindDescriptorSets(
+        vk::PipelineBindPoint::eGraphics, graphicsPipeline->layout(), 0, 
+            *getDescriptorSets()[frameIndex], nullptr );
+    for (const auto& mesh : meshes) mesh->draw(commandBuffer); 
+    commandBuffer.endRendering();
+
+    // After rendering, transition the swapchain image to vk::ImageLayout::ePresentSrcKHR
+    transition_image_layout(
+        swapchain->images[imageIndex],
+        vk::ImageLayout::eColorAttachmentOptimal,
+        vk::ImageLayout::ePresentSrcKHR,
+        vk::AccessFlagBits2::eColorAttachmentWrite,             // srcAccessMask
+        {},                                                     // dstAccessMask
+        vk::PipelineStageFlagBits2::eColorAttachmentOutput,     // srcStage
+        vk::PipelineStageFlagBits2::eBottomOfPipe,              // dstStage
+        vk::ImageAspectFlagBits::eColor
+    );
+    commandBuffer.end();
+}
+
+void Renderer::init(){
+
+    std::cout << " - Creating Command Pool...\n";
+    this->createCommandPool();
+    std::cout << " - Creating Descriptor Manager...\n";
+    descriptorManager = std::make_unique<DescriptorManager>(device.getDevice());
+    descriptorSetup();
+}
+
+void Renderer::update(){
+    std::cout << " - Creating Resources...\n";
+    this->createDepthResources();
+    // this->createTextureImage();
+    // this->createTextureImageView();
+    // this->createTextureSampler();
+
+    this->createUniformBuffers();
+    std::cout << " - Creating Pipeline Descriptors...\n";
+    genDescriptorSet(uniformBuffers);
+    this->createCommandBuffers();
+    swapchain->createSyncObjects();
+}
+
+void Renderer::createPipeline(PipelineType type) {
+    std::cout << " - Creating Pipeline...\n";
+    switch (type & PipelineType::CategoryMask) {
+    case PipelineType::Fill:
+        graphicsPipeline = std::make_unique<Pipeline>(device.getDevice(), 
+            descriptorManager->getLayout(), type, swapchain->surfaceFormat, findDepthFormat());
+        break;
+    case PipelineType::Line:
+        graphicsPipeline = std::make_unique<Pipeline>(device.getDevice(), 
+            descriptorManager->getLayout(), type, swapchain->surfaceFormat, findDepthFormat());
+        break;
+    default:
+        assert(false && "Pipeline Type not suported");
+        break;
+    }
+}
+
+void Renderer::queueModel(Mesh* mesh){
+    mesh->createBuffers(commandPool);
+    meshes.push_back(mesh);
+}
+
+void Renderer::cleanup(){ swapchain->cleanup(); }
 
 // void Renderer::createTextureImage(
 //     fs::path imageName

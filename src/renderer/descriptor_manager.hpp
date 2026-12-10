@@ -18,7 +18,9 @@ class DescriptorManager{
         
     };
 
-    DescriptorManager(const vk::raii::Device& device);
+    explicit DescriptorManager(const vk::raii::Device& device);
+    DescriptorManager(const DescriptorManager&&) = delete;
+    DescriptorManager& operator=(DescriptorManager&&) = delete;
     ~DescriptorManager() = default;
     
     const vk::raii::DescriptorPool& getPool() const {return descriptorPool;}  

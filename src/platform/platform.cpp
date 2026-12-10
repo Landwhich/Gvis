@@ -16,7 +16,7 @@ Platform* Platform::getInstance(){
 }
 
 Platform::~Platform() {
-    Cleanup(); 
+    cleanup(); 
     glfwTerminate();
 }
 
@@ -41,7 +41,7 @@ void Platform::cursorCallbackDispatch(GLFWwindow* w, double ypos, double xpos) {
     if (self && self->cursor_cb) self->cursor_cb(ypos, xpos);
 }
 
-bool Platform::Init(
+bool Platform::init(
     uint32_t        width
     , uint32_t      height 
     , std::string   name 
@@ -107,7 +107,7 @@ bool Platform::createWindowSurface(vk::raii::Instance* instance, VkSurfaceKHR* s
     return EXIT_SUCCESS;
 }
 
-void Platform::SetKey(int key, std::function<void()> callback){
+void Platform::setKey(int key, std::function<void()> callback){
     keyCallbacks[key] = std::move(callback);
 } 
 
@@ -115,7 +115,7 @@ void Platform::getFramebufferSize(int* width, int* height){
     glfwGetFramebufferSize(this->window, width, height);
 }
 
-void Platform::Cleanup(){
+void Platform::cleanup(){
     if (this->window) glfwDestroyWindow(this->window);
     this->window = nullptr;
 }

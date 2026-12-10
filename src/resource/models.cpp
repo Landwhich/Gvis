@@ -111,12 +111,12 @@ void Mesh::createVertexBuffers(const vk::raii::CommandPool& commandPool) {
     device.copyBuffer(commandPool, stagingBuffer, vertexBuffer, bufferSize);
 }
 
-void Mesh::bind(vk::raii::CommandBuffer& commandBuffer){
+void Mesh::bind(const vk::raii::CommandBuffer& commandBuffer){
     commandBuffer.bindVertexBuffers(0, *vertexBuffer, {0});
     commandBuffer.bindIndexBuffer(*indexBuffer, 0, vk::IndexTypeValue<decltype(indices)::value_type>::value);
 }
 
-void Mesh::draw(vk::raii::CommandBuffer& commandBuffer){
+void Mesh::draw(const vk::raii::CommandBuffer& commandBuffer){
     commandBuffer.drawIndexed(static_cast<uint32_t>(indices.size()), 1, 0, 0, 0);
 }
 
