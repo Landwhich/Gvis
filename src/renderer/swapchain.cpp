@@ -7,9 +7,39 @@ Swapchain::Swapchain(const VulkanDevice& device, GraphicsContext& context)
     :   device(device)
     ,   context{context}
 {
-    this->createSwapChain();
+    this->create();
     this->createImageViews();
 }
+
+void Swapchain::resetFences(const uint32_t frameIndex){
+    device.getDevice().resetFences(*this->inFlightFences[frameIndex]);
+}
+
+std::pair<vk::Result, uint32_t> Swapchain::acquireNextImage(const uint32_t frameIndex) {
+    auto fenceResult = device.getDevice().waitForFences(
+            *this->inFlightFences[frameIndex], vk::True, UINT64_MAX);
+    if (fenceResult != vk::Result::eSuccess)
+        throw std::runtime_error("failed to wait for fence!");
+
+    auto [result, imageIndex] = swapChain.acquireNextImage(
+        UINT64_MAX, *this->presentCompleteSemaphores[frameIndex], nullptr);
+
+    return {result, imageIndex};
+}
+
+
+void Swapchain::createSyncObjects(){
+    assert(this->presentCompleteSemaphores.empty() && this->renderFinishedSemaphores.empty() && this->inFlightFences.empty());
+    for (size_t i = 0; i < images.size(); i++) {
+        this->renderFinishedSemaphores.emplace_back(device.getDevice(), vk::SemaphoreCreateInfo());
+    }
+
+    for (size_t i = 0; i < gv::MAX_FRAMES_IN_FLIGHT; i++) {
+        this->presentCompleteSemaphores.emplace_back(device.getDevice(), vk::SemaphoreCreateInfo());
+        this->inFlightFences.emplace_back(device.getDevice(), vk::FenceCreateInfo{.flags = vk::FenceCreateFlagBits::eSignaled});
+    }    
+}
+
 
 void Swapchain::createImageViews() {
     assert(imageViews.empty());
@@ -25,7 +55,7 @@ void Swapchain::createImageViews() {
 
 /* Swap chain setup 
  */
-void Swapchain::createSwapChain(){
+void Swapchain::create(){
     vk::SurfaceCapabilitiesKHR surfaceCapabilities = device.getPhysicalDevice().getSurfaceCapabilitiesKHR(*context.surface);
     extent                                = chooseSwapExtent(surfaceCapabilities);
     uint32_t minImageCount                         = chooseSwapMinImageCount(surfaceCapabilities);
@@ -55,27 +85,27 @@ void Swapchain::createSwapChain(){
     images = swapChain.getImages();
 }
 
-void Swapchain::cleanupSwapChain(){
+void Swapchain::cleanup(){
     imageViews.clear();
     swapChain = nullptr; 
 }
 
-void Swapchain::recreateSwapChain(){
+void Swapchain::recreate(){
 
     int width = 0, height = 0;
     context.platform.getFramebufferSize(&width, &height);
-    if ((!width || !height) && !context.platform.ShouldClose()){
+    if ((!width || !height) && !context.platform.shouldClose()){
         context.platform.getFramebufferSize(&width, &height);
-        context.platform.Wait();
+        context.platform.wait();
     }  
-    if (context.platform.ShouldClose())
+    if (context.platform.shouldClose())
         return;
 
     device.idle();
     // may be neat to implement pass recreation  
     // to change image format in swapChain
-    cleanupSwapChain();
-    createSwapChain();
+    cleanup();
+    create();
     createImageViews();
 }
 

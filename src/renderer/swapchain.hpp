@@ -33,7 +33,9 @@ struct Swapchain{
      *     frames get replaced (i.e. 'triple-buffering') 
      * - query window extent from the platform to match swapchain extent 
      */
-    void createSwapChain();
+    void create();
+
+    void recreate();
 
     /*
      * Images are created in 'Renderer::createImageView()' 
@@ -42,10 +44,14 @@ struct Swapchain{
      */
     void createImageViews();
 
-    void cleanupSwapChain();
+    void createSyncObjects();
 
-    void recreateSwapChain();
+    void cleanup();
 
+
+    std::pair<vk::Result, uint32_t> acquireNextImage(const uint32_t frameIndex);
+
+    void resetFences(const uint32_t frameIndex);
 
     vk::Extent2D chooseSwapExtent(vk::SurfaceCapabilitiesKHR const &capabilities);
     uint32_t chooseSwapMinImageCount(vk::SurfaceCapabilitiesKHR const &surfaceCapabilities);
@@ -58,7 +64,6 @@ struct Swapchain{
 
 
     const VulkanDevice&                     device;
-
     GraphicsContext&                        context; 
 
     vk::raii::SwapchainKHR                  swapChain = nullptr;
@@ -68,4 +73,8 @@ struct Swapchain{
 
     std::vector<vk::Image>                  images;
     std::vector<vk::raii::ImageView>        imageViews;
+
+    std::vector<vk::raii::Semaphore>        presentCompleteSemaphores; 
+    std::vector<vk::raii::Semaphore>        renderFinishedSemaphores; 
+    std::vector<vk::raii::Fence>            inFlightFences; 
 };

@@ -7,26 +7,28 @@
 
 #include "models.hpp"
 #include "pipeline.hpp"
-#include "shaders/shaders.hpp"
+#include "shaders.hpp"
 #include "vulkan_shared.h"
 
 namespace gv = GVIS;
 
-Pipeline::Pipeline(const vk::raii::Device& device) : device(device){
+Pipeline::Pipeline(
+    const vk::raii::Device& device 
+    ,   const vk::raii::DescriptorSetLayout& descriptorLayout
+    ,   const PipelineType pipelineType
+    ,   const vk::SurfaceFormatKHR swapchainSurfaceFormat 
+    ,   vk::Format depthFormat   
+) 
+    : device(device)
+    ,   descriptorLayout(descriptorLayout)
+{
+
     if (device == nullptr) throw std::runtime_error("device is invalid");
-    descriptorManager = std::make_unique<DescriptorManager>(device);
+    create(swapchainSurfaceFormat, depthFormat, pipelineType);
 };
 
-void Pipeline::DescriptorSetup() {
-    descriptorManager->createDescriptorSetLayout(); 
-}
-
-void Pipeline::GenDescriptorSet(const std::vector<vk::raii::Buffer>& uniformBuffers) const {
-    descriptorManager->createDescriptorPool(); 
-    descriptorManager->createDescriptorSets(uniformBuffers);
-}
-
-void Pipeline::Create(vk::SurfaceFormatKHR swapChainSurfaceFormat, vk::Format depthFormat){
+void Pipeline::create(
+    vk::SurfaceFormatKHR swapChainSurfaceFormat, vk::Format depthFormat, const PipelineType type){
     
     ShaderModule shaderModule("slang", device);
 
@@ -79,7 +81,9 @@ void Pipeline::Create(vk::SurfaceFormatKHR swapChainSurfaceFormat, vk::Format de
     vk::PipelineRasterizationStateCreateInfo rasterizer{
         .depthClampEnable        = vk::False,
         .rasterizerDiscardEnable = vk::False,
-        .polygonMode             = vk::PolygonMode::eFill,
+        .polygonMode             = 
+            ((type & PipelineType::CategoryMask) == PipelineType::Line) 
+            ? vk::PolygonMode::eLine : vk::PolygonMode::eFill,  
         .cullMode                = vk::CullModeFlagBits::eNone,
         .frontFace               = vk::FrontFace::eCounterClockwise,
         .depthBiasEnable         = vk::False,
@@ -101,7 +105,7 @@ void Pipeline::Create(vk::SurfaceFormatKHR swapChainSurfaceFormat, vk::Format de
         .pAttachments = &colorBlendAttachment
     };
 
-    vk::DescriptorSetLayout setLayout = *descriptorManager->getLayout();
+    vk::DescriptorSetLayout setLayout = descriptorLayout;
      
     // used for shader uniforms. required even if not
     vk::PipelineLayoutCreateInfo pipelineLayoutInfo{
@@ -117,10 +121,15 @@ void Pipeline::Create(vk::SurfaceFormatKHR swapChainSurfaceFormat, vk::Format de
         .depthBoundsTestEnable = vk::False,
         .stencilTestEnable     = vk::False
     };
-    // vk::Format depthFormat = findDepthFormat();
 
     pipelineLayout = vk::raii::PipelineLayout(device, pipelineLayoutInfo);
      
+    
+    // ***********
+    // Actual Pipeline Creation
+    // ***********
+    
+    //vk::Format depthFormat = findDepthFormat();
     vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> pipelineCreateInfoChain = {{
         .stageCount          = 2,
         .pStages             = shaderStages,
@@ -141,7 +150,7 @@ void Pipeline::Create(vk::SurfaceFormatKHR swapChainSurfaceFormat, vk::Format de
     }}; 
  
     // TODO: explore pipeline caching options
-    graphicsPipeline = vk::raii::Pipeline(
+    vkpipeline = vk::raii::Pipeline(
         device, 
         nullptr, 
         pipelineCreateInfoChain.get<vk::GraphicsPipelineCreateInfo>()

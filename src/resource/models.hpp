@@ -55,8 +55,8 @@ struct Mesh : public Resource {
     void doUnload() override {};
 
     void createBuffers(const vk::raii::CommandPool& commandPool);
-    void bind(vk::raii::CommandBuffer& commandBuffer);
-    void draw(vk::raii::CommandBuffer& commandBuffer);
+    void bind(const vk::raii::CommandBuffer& commandBuffer);
+    void draw(const vk::raii::CommandBuffer& commandBuffer);
 
   private:
     
